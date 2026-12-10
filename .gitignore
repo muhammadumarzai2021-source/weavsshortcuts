@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.bak
+*.nvda-addon
+update-token.txt

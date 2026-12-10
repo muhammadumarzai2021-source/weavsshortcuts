@@ -1,0 +1,20 @@
+How to publish weavesShortcuts so every office computer updates itself
+=====================================================================
+Git, the GitHub CLI and Python are installed automatically by the scripts if they are missing
+(Windows may ask permission once; answer Yes). If a script says to close the window and start it again, do that.
+
+1. Double-click 1-first-time-setup.bat (only once).
+   It logs in to GitHub (browser code, or a pasted token if the browser will not open), makes the repository and connects this folder to it.
+   Private repository: also makes a read-only token (the bat explains how) and saves it in update-token.txt.
+   The token is packed into the add-on so the office computers may read the releases. Use a token that can
+   ONLY read this one repository. A public repository needs no token.
+
+2. Install the add-on by hand ONE time on each office computer (the file from 3-build-only.bat or from the
+   GitHub release page). After that, updates arrive by themselves.
+
+3. Every time you change something: double-click 2-publish.bat, write one line about what changed, choose 1.
+   It raises the version (3.0.0 -> 3.0.1), builds the package, uploads it as a GitHub release.
+   Computers update only when the version number is HIGHER than the installed one, so always raise it.
+
+On the office computers: within six hours (or at once through NVDA settings > Weaves shortcuts > Check for
+updates now) a question appears: install the new version? Yes, then restart NVDA when it asks.

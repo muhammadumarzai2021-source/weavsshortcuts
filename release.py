@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Build and publish the weavesShortcuts add-on.
+
+Usage (run in the add-on folder, the one that holds manifest.ini):
+    python release.py                 build only
+    python release.py --bump patch    raise the version (patch | minor | major) first
+    python release.py --publish       build, commit, tag and publish a GitHub release
+    python release.py --bump patch --publish
+    python release.py --publish --notes "What changed"
+
+Needs for --publish: git and the GitHub CLI (gh), logged in with `gh auth login`,
+and the folder must be a git repository with a GitHub remote.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+MANIFEST = os.path.join(ROOT, "manifest.ini")
+PLUGIN = os.path.join(ROOT, "globalPlugins", "weavesShortcuts", "__init__.py")
+NAME = "weavesShortcuts"
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def version():
+    return re.search(r"^version\s*=\s*(\S+)", read(MANIFEST), re.M).group(1).strip('"')
+
+
+def bump(kind):
+    major, minor, patch = (int(x) for x in version().split("."))
+    if kind == "major":
+        major, minor, patch = major + 1, 0, 0
+    elif kind == "minor":
+        minor, patch = minor + 1, 0
+    else:
+        patch += 1
+    new = "%d.%d.%d" % (major, minor, patch)
+    write(MANIFEST, re.sub(r"^version\s*=.*$", "version = %s" % new, read(MANIFEST), flags=re.M))
+    write(PLUGIN, re.sub(r'^VERSION = ".*"$', 'VERSION = "%s"' % new, read(PLUGIN), flags=re.M))
+    print("Version is now", new)
+    return new
+
+
+def check():
+    """The version in the manifest and in the code must be the same."""
+    inCode = re.search(r'^VERSION = "(.*)"$', read(PLUGIN), re.M).group(1)
+    if inCode != version():
+        sys.exit("The version differs: manifest.ini says %s, __init__.py says %s" % (version(), inCode))
+    for needed in ("doc/en/readme.html", "globalPlugins/weavesShortcuts/emojiData.py"):
+        if not os.path.exists(os.path.join(ROOT, needed)):
+            sys.exit("Missing file: " + needed)
+
+
+def update_ini():
+    """What the add-on needs to update itself: the GitHub repository (taken from the git remote,
+    or from update-repo.txt) and, for a private repository, a read-only token (update-token.txt).
+    The token ends up inside the package: use a fine-grained token that can only read this repository."""
+    repo = ""
+    path = os.path.join(ROOT, "update-repo.txt")
+    if os.path.exists(path):
+        repo = open(path, encoding="utf-8").read().strip()
+    if not repo:
+        try:
+            url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True,
+                                 text=True, check=True).stdout.strip()
+            m = re.search(r"github\.com[:/]+([^/]+/[^/]+?)(?:\.git)?$", url)
+            repo = m.group(1) if m else ""
+        except Exception:
+            repo = ""
+    if not repo:
+        return ""
+    token = ""
+    tpath = os.path.join(ROOT, "update-token.txt")
+    if os.path.exists(tpath):
+        token = open(tpath, encoding="utf-8").read().strip()
+    return "repo=%s\ntoken=%s\n" % (repo, token)
+
+
+def build():
+    check()
+    out = os.path.join(ROOT, "%s-%s.nvda-addon" % (NAME, version()))
+    if os.path.exists(out):
+        os.remove(out)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(MANIFEST, "manifest.ini")
+        for top in ("doc", "globalPlugins"):
+            for folder, dirs, files in os.walk(os.path.join(ROOT, top)):
+                dirs[:] = [d for d in dirs if d != "__pycache__"]
+                for name in files:
+                    if name.endswith((".pyc", ".bak")):
+                        continue
+                    full = os.path.join(folder, name)
+                    z.write(full, os.path.relpath(full, ROOT).replace(os.sep, "/"))
+        conf = update_ini()
+        if conf:
+            z.writestr("globalPlugins/weavesShortcuts/update.ini", conf)
+    print("Built", out, "(updates:", "on" if conf else "OFF - no GitHub repository found", ")")
+    return out
+
+
+def run(*cmd):
+    print(">", " ".join(cmd))
+    subprocess.run(cmd, cwd=ROOT, check=True)
+
+
+def publish(package, notes):
+    tag = "v" + version()
+    if not os.path.isdir(os.path.join(ROOT, ".git")):
+        sys.exit("This folder is not a git repository. Run: git init, then add your GitHub remote.")
+    run("git", "add", "-A", ":!*.nvda-addon")
+    # commit only if something changed
+    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode != 0:
+        run("git", "commit", "-m", "Release " + tag)
+    run("git", "tag", "-f", tag)
+    run("git", "push", "origin", "HEAD")
+    run("git", "push", "origin", tag, "--force")
+    # replace a release with the same tag, then create it again with the package attached
+    subprocess.run(["gh", "release", "delete", tag, "--yes"], cwd=ROOT,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run("gh", "release", "create", tag, package, "--title", "%s %s" % (NAME, version()),
+        "--notes", notes or "Weaves Shortcuts %s" % version())
+    print("Published", tag)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--bump", choices=("patch", "minor", "major"))
+    p.add_argument("--publish", action="store_true")
+    p.add_argument("--notes", default="")
+    a = p.parse_args()
+    if a.bump:
+        bump(a.bump)
+    package = build()
+    if a.publish:
+        publish(package, a.notes)
+
+
+if __name__ == "__main__":
+    main()

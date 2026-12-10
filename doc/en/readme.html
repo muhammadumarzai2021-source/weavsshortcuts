@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Weaves Shortcuts for NVDA - Help</title>
+</head>
+<body>
+<h1>Weaves Shortcuts for NVDA</h1>
+<p>A tool to enhance the accessibility of Weaves for NVDA users. Author: Muhammad Umer. Version 3.0.0.</p>
+
+<h2>Contents</h2>
+<ul>
+<li><a href="#what">1. What this add-on does</a></li>
+<li><a href="#need">2. What you need</a></li>
+<li><a href="#install">3. Installing, updating and removing</a></li>
+<li><a href="#keys">4. The shortcuts</a></li>
+<li><a href="#reply">5. Reply (Alt+R)</a></li>
+<li><a href="#react">6. Reactions (Alt+D)</a></li>
+<li><a href="#edit">7. Edit your message (Alt+E)</a></li>
+<li><a href="#quiet">8. Why NVDA is quiet while the add-on works</a></li>
+<li><a href="#nomouse">9. Computers without a mouse</a></li>
+<li><a href="#settings">10. The add-on's settings</a></li>
+<li><a href="#reports">11. Reports (problem logs)</a></li>
+<li><a href="#other">12. Other things worth knowing</a></li>
+<li><a href="#changes">13. What changed in this version</a></li>
+</ul>
+
+<h2 id="what">1. What this add-on does</h2>
+<p>Weaves (the chat in the Compliance CRM) shows its message buttons (reactions, Reply, More actions) only while a mouse pointer is over a message. With a keyboard and NVDA that is hard to use. This add-on does it for you. You put the browse cursor on a message, press one shortcut, and the add-on finds the message's buttons, presses the right one, and tells you what happened. It works on the message under your cursor, new or old.</p>
+<p>The add-on only acts on the Weaves page in a web browser. In every other program or page the shortcuts keep their normal meaning.</p>
+
+<h2 id="need">2. What you need</h2>
+<ul>
+<li>NVDA 2022.1 or newer (tested up to NVDA 2026.3).</li>
+<li>Google Chrome, with the Weaves chat page open (Chrome's accessibility must be on, which NVDA turns on by itself).</li>
+<li>Your browse cursor on a message in the chat list. A mouse is not needed, see section 9.</li>
+</ul>
+
+<h2 id="install">3. Installing, updating and removing</h2>
+<ul>
+<li>Install: open the .nvda-addon file, answer Yes, and restart NVDA when it asks.</li>
+<li>Update: normally by itself (see "Automatic updates" in section 10). By hand: open the newer file the same way. The old version is replaced.</li>
+<li>Remove or switch off: NVDA menu, Tools, Add-on Store, Installed add-ons, then Disable or Remove. Restart NVDA.</li>
+<li>If you turned on the Chrome setting (section 10) and remove the add-on, turn that setting off first.</li>
+</ul>
+
+<h2 id="keys">4. The shortcuts</h2>
+<table border="1" cellpadding="4">
+<tr><th>Key</th><th>What it does</th><th>Where it works</th></tr>
+<tr><td>Alt+R</td><td>Reply to the message under the browse cursor.</td><td>Chat messages on the Weaves page in Chrome.</td></tr>
+<tr><td>Alt+D</td><td>React to the message with an emoji.</td><td>Chat messages on the Weaves page in Chrome.</td></tr>
+<tr><td>Alt+E</td><td>Edit your own message.</td><td>Your own messages on the Weaves page, for a few minutes after sending.</td></tr>
+<tr><td>NVDA+Ctrl+Shift+C</td><td>Turn the Chrome hover setting on or off (section 9). Works in any program.</td><td>Anywhere.</td></tr>
+</table>
+<p><b>Where the Alt keys work.</b> Only in a browser window whose page is the Weaves (Compliance CRM) chat. In every other program, tab or page, Alt+R, Alt+D and Alt+E do what they always did, so they never get in the way of other software.</p>
+<p><b>Why Alt.</b> The add-on stops Chrome from opening its own Alt menu when you use these keys on the Weaves page, so nothing unexpected opens.</p>
+<p><b>What every Alt shortcut needs.</b> The browse cursor must be on a message in the chat list. If it is on the message box, the sidebar, or an empty part of the page, NVDA says "No message under the cursor" and nothing is pressed.</p>
+<p>You can change any key in NVDA menu, Preferences, Input gestures, category "Weaves shortcuts". The older report keys NVDA+Shift+W and NVDA+Shift+Q no longer exist: reports are made by themselves (section 11).</p>
+
+<h2 id="reply">5. Reply (Alt+R)</h2>
+<p><b>What it does.</b> Starts a reply to the message under the cursor and puts you in the message box, ready to type.</p>
+<p><b>How.</b></p>
+<ol>
+<li>Put the browse cursor anywhere on the message you want to answer (its text, the sender's name, or a quoted part).</li>
+<li>Press Alt+R.</li>
+<li>NVDA says "Replying to" and the name of the person, or "Replying to your own message". The cursor is now in the message box, in focus mode.</li>
+<li>Type your answer and press Enter to send.</li>
+</ol>
+<p><b>Cancelling.</b> Press Escape, or Tab to the Cancel button of the reply bar and press Enter. When the message box closes, the browse cursor goes back to the line of the message you were on and NVDA reads that line. The add-on tries not to read the buttons beside the message box (Send, Emoji, Create poll...) when you use the Cancel button.</p>
+<p><b>Works on.</b> Messages of other people and your own messages, new or old, with or without a quoted message inside.</p>
+<p><b>Does not work when.</b></p>
+<ul>
+<li>The cursor is not on a message ("No message under the cursor").</li>
+<li>The Chrome window is narrow or the page is zoomed in: Weaves then hides its Reply button ("Could not find the reply button"). Make the window wider or press Ctrl+0.</li>
+<li>A pop-up (for example "Enable Notifications") or another window (for example Chrome's Live Caption) covers the message. The add-on tells you which one.</li>
+<li>The message is scrolled out of the screen ("This message is not visible on the screen").</li>
+<li>On a computer without a mouse, before the Chrome setting is turned on and Chrome restarted (section 9). It may still work on the newest messages through the virtual pen.</li>
+</ul>
+
+<h2 id="react">6. Reactions (Alt+D)</h2>
+<p><b>What it does.</b> Adds an emoji reaction to the message under the cursor. Weaves has no keyboard way to choose an emoji, so the add-on gives you its own small window for it.</p>
+<p><b>How.</b></p>
+<ol>
+<li>Put the browse cursor on the message and press Alt+D. A window "React to message" opens with a search box and a list.</li>
+<li>Type part of an emoji's name, for example "running", "fire" or "clap". Press the Down arrow to move into the list and hear the results.</li>
+<li>If you type nothing, the list holds 10 quick reactions: Thumbs up, Red heart, Hundred points, Face with tears of joy, Crying face, Face with open mouth, Folded hands, Clapping hands, Party popper and Cross mark.</li>
+<li>Press Enter on the emoji you want. Escape closes the window without reacting.</li>
+<li>When it is done, NVDA says "You reacted with" and the emoji's name.</li>
+</ol>
+<p><b>What happens inside.</b> The six emoji on Weaves' own hover row are pressed there. Any other emoji goes through Weaves' "More reactions" panel, where the add-on types in the panel's search box for you (never in the chat's search box) and presses the emoji it finds.</p>
+<p><b>One reaction per person.</b> If you already reacted to that message with a different emoji, the add-on takes the old one off first, then adds the new one. If you pick the emoji you already used, Weaves removes your reaction, the same as clicking it.</p>
+<p><b>Changing window.</b> You can switch to another program while it works. The add-on waits until you are back on the Weaves page, then finishes. It never clicks or types in another window. If you stay away more than two minutes it stops and says so.</p>
+<p><b>Works on.</b> Any message, new or old. Very old messages can take longer, because the add-on may need several tries.</p>
+<p><b>Does not work when.</b></p>
+<ul>
+<li>The cursor is not on a message, or the message is not visible, or is covered by a pop-up or window (same as Reply).</li>
+<li>The emoji does not exist in Weaves' emoji panel ("... is not available in the Weaves emoji panel").</li>
+<li>Weaves' reaction buttons are hidden because the window is narrow or zoomed in ("Could not find the reaction buttons").</li>
+<li>You were away from the Weaves page for more than two minutes.</li>
+</ul>
+
+<h2 id="edit">7. Edit your message (Alt+E)</h2>
+<p><b>What it does.</b> Opens one of your own messages for editing, with its text in the message box.</p>
+<p><b>How.</b></p>
+<ol>
+<li>Put the cursor on one of your own messages that you sent a few minutes ago.</li>
+<li>Press Alt+E. NVDA says "Editing your message" and you are in the message box.</li>
+<li>Change the text and press Enter to save. To cancel, press Escape or use the Cancel button; the cursor goes back to the message line, exactly as for a reply (section 5).</li>
+</ol>
+<p><b>It works only on your own messages.</b> This is Weaves' own rule: Weaves shows "Edit" only for the person who wrote the message. On someone else's message NVDA says "The edit button will only work on your own messages, and only for a few minutes after sending", and nothing on the page is touched.</p>
+<p><b>It works only for a few minutes after sending.</b> This is also Weaves' own rule, not the add-on's. After that time Weaves removes Edit from the message, and NVDA says "Edit is no longer available for this message. It only works for a few minutes after sending." The add-on cannot get around this.</p>
+<p><b>Also does not work when.</b> The cursor is not on a message; the message is covered by a pop-up or window; the message is not on the screen; the window is narrow or zoomed in so that Weaves hides the "More actions" button ("Could not find the menu button of this message"); the menu did not open ("Could not open the menu of this message"); the Edit item was not in the menu ("Could not find Edit in the menu of this message").</p>
+
+<h2 id="quiet">8. Why NVDA is quiet while the add-on works</h2>
+<p>While the add-on presses buttons, the page changes a lot. The add-on keeps NVDA from reading those changes, so you hear only the result: "Replying to ...", "Editing your message", "You reacted with ...", or a short message if something did not work. It never keeps NVDA quiet for long, and everything is back to normal when it is finished. After cancelling a reply or an edit NVDA does not read the buttons beside the message box (Create poll, Send and so on); it reads the line of the message you are on.</p>
+<p>The add-on never copies anything to the clipboard.</p>
+<p><b>Clean-up in the background.</b> Sometimes Weaves leaves its hover buttons (reactions, Reply, More actions) or the More actions menu on the screen. For about 30 seconds after each shortcut the add-on looks for such leftovers every few seconds and closes them at once, without announcing anything. It never closes anything while another shortcut is working.</p>
+
+<h2 id="nomouse">9. Computers without a mouse</h2>
+<p><b>The problem.</b> Chrome only shows Weaves' hover buttons if it believes a mouse is present. On a computer without a mouse it does not, so the buttons never appear.</p>
+<p><b>The add-on does two things about it.</b></p>
+<ul>
+<li>It moves a virtual pen over the message, which makes Chrome show the buttons. This works by itself, but is slower on old messages.</li>
+<li>It can start Chrome with a setting that says "a pointer that can hover exists". Turn it on once in the add-on's settings (section 10), or press NVDA+Ctrl+Shift+C (NVDA says whether it is now on or off). Then <b>close Chrome completely</b> (also from the tray) and open it again, because Chrome reads the setting only when it starts. It also works when another program or add-on opens Chrome for you, because the setting is stored for your Windows user.</li>
+</ul>
+<p><b>With a mouse.</b> The setting is safe to leave on when a mouse is attached. You do not need to turn it off.</p>
+<p><b>Does not help when.</b> Chrome was not restarted after turning the setting on; or Chrome is started in a way that ignores the Windows setting. The add-on still tries the virtual pen.</p>
+
+<h2 id="settings">10. The add-on's settings</h2>
+<p>Open NVDA menu, Preferences, Settings, and choose the category "Weaves shortcuts". It has:</p>
+<ul>
+<li><b>Make a report when a shortcut cannot do its job.</b> Off by default. See section 11.</li>
+<li><b>Start Chrome with the Weaves hover setting.</b> The same as NVDA+Ctrl+Shift+C. Needed on computers without a mouse (section 9).</li>
+<li><b>Check for updates automatically.</b> On by default. About a minute after NVDA starts, and then every six hours, the add-on looks at the newest release on the office GitHub page. Nothing is said if you have the newest version. If there is a newer one, a question appears (only when you are not on the Weaves page): "Install it now?" Yes downloads it and NVDA opens its own installer, then asks to restart. No leaves everything as it is.</li>
+<li><b>Check for updates now.</b> A button that asks straight away and tells you the result.</li>
+<li><b>Open the reports folder now.</b> A button that opens the folder by hand. If there is no folder yet it says so.</li>
+</ul>
+<p><b>First start after installing.</b> A window "Weaves shortcuts - recommended settings" appears once, a few seconds after NVDA starts. It has a check box for each of the two settings (the Chrome setting and making reports), and two buttons, "Turn on now" and "Not now". "Turn on now" applies the checked settings. If no box is checked, "Turn on now" is shown but unavailable. "Not now" (or Escape) changes nothing, even if a box was checked, and the window comes again the next time NVDA starts. Check "Do not show this window again" to stop it coming back. If both settings are already on, the window is never shown. You can always change both settings in NVDA settings.</p>
+<p>Press OK to save. Apart from looking for updates (and downloading one only after you say Yes), the add-on never uses the network, and it never opens any folder on its own.</p>
+
+<h2 id="reports">11. Reports (problem logs)</h2>
+<p><b>What a report is.</b> When a shortcut fails, the author needs to see what the page looked like to fix it. A report is a text file with technical facts about the page, the browser and the message. It contains no passwords and none of the text you typed.</p>
+<ul>
+<li><b>Off by default.</b> Nothing is saved and no folder is made until you turn reports on in the settings (section 10).</li>
+<li><b>Made by itself.</b> When reports are on and a shortcut fails, the report is saved automatically, with no key to press. NVDA says "A report was saved in the folder Weaves shortcuts logs on your Desktop". Nothing else happens: no folder or window is opened.</li>
+<li><b>Where.</b> In a folder called <b>Weaves shortcuts logs</b> on your Desktop (or on your OneDrive Desktop, if your Desktop is kept there). The folder is created the first time a report is made. Open it yourself, from the Desktop or with the "Open the reports folder now" button.</li>
+<li><b>One file for each shortcut,</b> so reports do not mix:
+<table border="1" cellpadding="4">
+<tr><th>File</th><th>Made when</th></tr>
+<tr><td>weaves-reply-report.txt</td><td>Alt+R (Reply) failed.</td></tr>
+<tr><td>weaves-reaction-report.txt</td><td>Alt+D (Reactions) failed.</td></tr>
+<tr><td>weaves-edit-report.txt</td><td>Alt+E (Edit) failed.</td></tr>
+<tr><td>successful 1.txt, successful 2.txt, ...</td><td>Test aid: a reaction that worked (kept, never replaced).</td></tr>
+<tr><td>reaction panel 1.txt, ...</td><td>Test aid: a reaction failed in the emoji panel (kept, never replaced).</td></tr>
+<tr><td>reactions time limit 1.txt, ...</td><td>Test aid: a reaction was stopped by the time limit (kept, never replaced).</td></tr>
+</table></li>
+<li><b>Always fresh.</b> A new report replaces the old report of the same shortcut: the old file is deleted first. Reports of the other shortcuts stay. If you want to keep a report, copy the file somewhere else or send it to the author <b>before</b> the next failure of the same shortcut.</li>
+<li><b>Nothing is copied to the clipboard.</b></li>
+<li><b>Sending.</b> Attach the file to an email or chat message to the author. The add-on does not send it by itself.</li>
+<li><b>No report is made</b> when the shortcut only gave you a notice that is not a fault, such as editing someone else's message or an edit that is too old.</li>
+</ul>
+
+<h2 id="other">12. Other things worth knowing</h2>
+<ul>
+<li>The add-on remembers where the mouse and the browse cursor were and puts them back when it is done.</li>
+<li>It does not read or store your messages. Reports contain only technical details about the page.</li>
+<li>It works with Weaves as it is now. If Weaves is redesigned, the add-on may need an update.</li>
+</ul>
+
+<h2 id="changes">13. What changed in this version (3.0.0)</h2>
+<ul>
+<li>Cancelling a reply or an edit with its Cancel button no longer reads the buttons beside the message box.</li>
+<li>Reactions on very old messages are faster.</li>
+<li>Changing window while a reaction is being added no longer stops it: it waits and goes on when you come back.</li>
+<li>NVDA says "You reacted with" and the emoji's name when a reaction was added.</li>
+<li>Reactions with the emoji panel on old messages: the add-on no longer presses a full-screen overlay by mistake, and scrolls far-away messages into view more patiently.</li>
+<li>A message close to the top edge of the chat list has its hover buttons cut off by Weaves. The add-on now scrolls the list a little first, so that the emoji panel can open.</li>
+<li>If the emoji panel does not show the emoji you searched for, the add-on also uses the panel's own keyboard use (Down from the search box, then Right) to look through the results.</li>
+<li>Chrome's Live Caption window, when it covers a message, is moved to the bottom of the screen by the add-on. No other window is ever moved.</li>
+<li>The one-time settings window waits until you are not on the Weaves page, so it no longer takes the focus away from the chat.</li>
+<li>Background clean-up of leftover hover buttons and menus.</li>
+<li>A one-time window after installing recommends the two settings.</li>
+<li>New settings category "Weaves shortcuts" in NVDA's settings.</li>
+<li>Reports are optional (off by default), saved by themselves in their own folder on the Desktop, always fresh, never on the clipboard.</li>
+<li>This help page, which opens from the Add-on Store.</li>
+<li>The keys NVDA+Shift+W and NVDA+Shift+Q are removed. Reports are only made automatically, and the reports folder is never opened by itself.</li>
+<li>Each shortcut has its own report file, so a reply report and a reaction report do not mix.</li>
+</ul>
+</body>
+</html>
