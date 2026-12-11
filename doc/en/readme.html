@@ -131,7 +131,7 @@
 <ul>
 <li><b>Make a report when a shortcut cannot do its job.</b> Off by default. See section 11.</li>
 <li><b>Start Chrome with the Weaves hover setting.</b> The same as NVDA+Ctrl+Shift+C. Needed on computers without a mouse (section 9).</li>
-<li><b>Check for updates automatically.</b> On by default. About a minute after NVDA starts, and then every six hours, the add-on looks at the newest release on the office GitHub page. Nothing is said if you have the newest version. If there is a newer one, a question appears (only when you are not on the Weaves page): "Install it now?" Yes downloads it and NVDA opens its own installer, then asks to restart. No leaves everything as it is.</li>
+<li><b>Check for updates automatically.</b> On by default. About 15 seconds after NVDA starts or restarts, and then every six hours, the add-on looks at the newest release on the office GitHub page. Nothing is said if you have the newest version. If there is a newer one, a question appears (only when you are not on the Weaves page): "Install it now?" Yes downloads it and NVDA opens its own installer, then asks to restart. No leaves everything as it is.</li>
 <li><b>Check for updates now.</b> A button that asks straight away and tells you the result.</li>
 <li><b>Open the reports folder now.</b> A button that opens the folder by hand. If there is no folder yet it says so.</li>
 </ul>
@@ -167,8 +167,22 @@
 <li>It works with Weaves as it is now. If Weaves is redesigned, the add-on may need an update.</li>
 </ul>
 
-<h2 id="changes">13. What changed in this version (3.0.0)</h2>
+<h2 id="changes">13. What changed</h2>
+<h3>Version 3.2.0</h3>
 <ul>
+<li>A shortcut that has finished (or found it cannot work, such as Alt+E on someone else's message) is never stopped later as "taking too long".</li>
+<li>Alt+E on someone else's message now says straight away that the edit button only works on your own messages. The add-on tells them apart by where Weaves puts them: your messages on the right of the list, everyone else's on the left.</li>
+</ul>
+<h3>Version 3.1.0</h3>
+<ul>
+<li>When Chrome's Live Caption window lies over the message you use a shortcut on (or over the buttons just above it), the add-on moves it to the top or bottom corner of the screen where it covers that message least. NVDA says nothing while it is moved. No other window is ever moved.</li>
+<li>Reactions from the emoji panel use the names Weaves itself gives its emoji buttons (for example "good night" for ZZZ, "public address" for the loudspeaker), so the right emoji is pressed. The add-on no longer guesses a button by its place in the results.</li>
+<li>If you switch to another window while a shortcut is working, it is no longer stopped as "taking too long": it waits for you to come back.</li>
+<li>The add-on looks for updates about 15 seconds after NVDA starts, and "Check for updates now" is in its settings.</li>
+</ul>
+<h3>Version 3.0.0</h3>
+<ul>
+<li>Reactions from the emoji panel now use the names Weaves itself gives its emoji buttons (for example "good night" for ZZZ, "public address" for the loudspeaker), so the right emoji is pressed. The add-on no longer guesses a button by its place in the results.</li>
 <li>Cancelling a reply or an edit with its Cancel button no longer reads the buttons beside the message box.</li>
 <li>Reactions on very old messages are faster.</li>
 <li>Changing window while a reaction is being added no longer stops it: it waits and goes on when you come back.</li>

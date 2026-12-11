@@ -8,6 +8,7 @@ Git, the GitHub CLI and Python are installed automatically by the scripts if the
    Private repository: also makes a read-only token (the bat explains how) and saves it in update-token.txt.
    The token is packed into the add-on so the office computers may read the releases. Use a token that can
    ONLY read this one repository. A public repository needs no token.
+   To put in or replace the token later, run 4-set-token.bat.
 
 2. Install the add-on by hand ONE time on each office computer (the file from 3-build-only.bat or from the
    GitHub release page). After that, updates arrive by themselves.

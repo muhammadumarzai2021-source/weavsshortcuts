@@ -3,3 +3,4 @@ __pycache__/
 *.bak
 *.nvda-addon
 update-token.txt
+download-link.txt

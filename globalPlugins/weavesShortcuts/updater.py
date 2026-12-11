@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import urllib.error
 import urllib.request
 
 API = "https://api.github.com/repos/%s/releases/latest"
@@ -44,9 +45,20 @@ def _request(url, token, accept):
 	return urllib.request.Request(url, headers=headers)
 
 
+def _open(url, conf, accept, timeout):
+	"""Opens the address with the token; if GitHub refuses the token, once more without it
+	(a public repository needs none)."""
+	try:
+		return urllib.request.urlopen(_request(url, conf.get("token"), accept), timeout=timeout)
+	except urllib.error.HTTPError as e:
+		if conf.get("token") and e.code in (401, 403):
+			return urllib.request.urlopen(_request(url, "", accept), timeout=timeout)
+		raise
+
+
 def latestRelease(conf):
 	"""(version text, asset api url, release notes) of the newest release, or None."""
-	with urllib.request.urlopen(_request(API % conf["repo"], conf.get("token"), "application/vnd.github+json"), timeout=TIMEOUT) as r:
+	with _open(API % conf["repo"], conf, "application/vnd.github+json", TIMEOUT) as r:
 		data = json.loads(r.read().decode("utf-8"))
 	for asset in data.get("assets", []):
 		if asset.get("name", "").endswith(".nvda-addon"):
@@ -58,7 +70,7 @@ def download(conf, assetUrl):
 	"""Saves the add-on file in a temporary folder; returns its path."""
 	folder = tempfile.mkdtemp(prefix="weavesShortcuts-update-")
 	path = os.path.join(folder, "weavesShortcuts-update.nvda-addon")
-	with urllib.request.urlopen(_request(assetUrl, conf.get("token"), "application/octet-stream"), timeout=120) as r, open(path, "wb") as f:
+	with _open(assetUrl, conf, "application/octet-stream", 120) as r, open(path, "wb") as f:
 		f.write(r.read())
 	if os.path.getsize(path) < 1000:
 		raise IOError("the downloaded file is too small")

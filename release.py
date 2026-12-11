@@ -84,7 +84,11 @@ def update_ini():
     token = ""
     tpath = os.path.join(ROOT, "update-token.txt")
     if os.path.exists(tpath):
-        token = open(tpath, encoding="utf-8").read().strip()
+        token = open(tpath, encoding="utf-8-sig").read().strip()
+        if not token.startswith(("github_pat_", "ghp_")):
+            print("NOTE: update-token.txt does not hold a GitHub token (it should start with github_pat_).")
+            print("      Run 4-set-token.bat to put the right one in. Building without a token for now.")
+            token = ""
     return "repo=%s\ntoken=%s\n" % (repo, token)
 
 
@@ -129,9 +133,35 @@ def publish(package, notes):
     # replace a release with the same tag, then create it again with the package attached
     subprocess.run(["gh", "release", "delete", tag, "--yes"], cwd=ROOT,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    run("gh", "release", "create", tag, package, "--title", "%s %s" % (NAME, version()),
+    fixed = os.path.join(ROOT, "%s.nvda-addon" % NAME)   # same name every time: one link for good
+    with open(package, "rb") as src, open(fixed, "wb") as dst:
+        dst.write(src.read())
+    run("gh", "release", "create", tag, fixed, "--latest", "--title", "%s %s" % (NAME, version()),
         "--notes", notes or "Weaves Shortcuts %s" % version())
+    os.remove(fixed)
     print("Published", tag)
+    m = re.search(r"repo=(\S+)", update_ini() or "")
+    if m:
+        link = "https://github.com/%s/releases/latest/download/%s.nvda-addon" % (m.group(1), NAME)
+        print()
+        print("Download link (always the newest version):", link)
+        show_link(link)
+
+
+def show_link(link):
+    """Copies the link to the clipboard and opens it in a text file."""
+    path = os.path.join(ROOT, "download-link.txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(link + "\n\nThis link always gives the newest version of Weaves Shortcuts (now %s).\n" % version())
+    try:
+        subprocess.run(["clip"], input=link.encode("utf-16-le"), check=False)
+        print("The link is copied to the clipboard.")
+    except Exception:
+        pass
+    try:
+        os.startfile(path)
+    except Exception:
+        print("The link is in", path)
 
 
 def main():

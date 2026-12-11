@@ -41,15 +41,17 @@ from gui import guiHelper
 try:
 	from . import emojiData
 	CATALOG = emojiData.CATALOG
+	PANEL = emojiData.PANEL
 except Exception:   # without the list only the quick reactions are offered
 	CATALOG = ()
+	PANEL = {}
 
 # ---------------------------------------------------------------------------
 # SETTINGS - edit to match your app
 # ---------------------------------------------------------------------------
 
-VERSION = "3.0.0"
-BUILD = "build 16"   # shows in reports, so an old report can be told from a new one
+VERSION = "3.2.0"
+BUILD = "build 23"   # shows in reports, so an old report can be told from a new one
 PAGE_TITLE_MATCH = ("weaves", "compliance crm")
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore"}
 
@@ -710,6 +712,71 @@ def _moveCaptionAway(point):
 		return False
 
 
+def _captionWindows():
+	"""Visible windows whose title has "caption" in it (Chrome's Live Caption)."""
+	found = []
+	try:
+		from ctypes import wintypes as w
+		u = ctypes.windll.user32
+		proto = ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)
+
+		def each(hwnd, _l):
+			try:
+				if u.IsWindowVisible(hwnd):
+					title = ctypes.create_unicode_buffer(128)
+					u.GetWindowTextW(hwnd, title, 128)
+					if "caption" in title.value.lower():
+						r = w.RECT()
+						u.GetWindowRect(hwnd, ctypes.byref(r))
+						found.append((hwnd, (r.left, r.top, r.right, r.bottom)))
+			except Exception:
+				pass
+			return True
+
+		u.EnumWindows(proto(each), 0)
+	except Exception:
+		log.debugWarning("weavesShortcuts: listing caption windows failed", exc_info=True)
+	return found
+
+
+def _overlap(a, b):
+	"""Area shared by two rectangles given as (left, top, right, bottom)."""
+	w = min(a[2], b[2]) - max(a[0], b[0])
+	h = min(a[3], b[3]) - max(a[1], b[1])
+	return w * h if w > 0 and h > 0 else 0
+
+
+def _captionsAside(avoid):
+	"""Every Live Caption window that lies over the message (or over the row of buttons
+	just above it) is moved to the free corner of the screen that covers the message
+	least: top or bottom, left or right. No other window is ever moved. 'avoid' is the
+	message as (left, top, width, height). Returns how many were moved."""
+	if not avoid:
+		return 0
+	keep = (avoid[0] - 10, avoid[1] - 60, avoid[0] + avoid[2] + 10, avoid[1] + avoid[3] + 10)
+	moved = 0
+	try:
+		u = ctypes.windll.user32
+		sw, sh = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+		for hwnd, r in _captionWindows():
+			if not _overlap(r, keep):
+				continue
+			w, h = r[2] - r[0], r[3] - r[1]
+			spots = []
+			for x in (r[0], 0, sw - w):
+				for y in (0, sh - h - 4):
+					x = max(0, min(x, sw - w))
+					spots.append((_overlap((x, y, x + w, y + h), keep), abs(x - r[0]) + abs(y - r[1]), x, y))
+			spots.sort()
+			_cost, _d, x, y = spots[0]
+			# SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+			if (x, y) != (r[0], r[1]) and u.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010):
+				moved += 1
+	except Exception:
+		log.debugWarning("weavesShortcuts: moving caption windows failed", exc_info=True)
+	return moved
+
+
 def _freePoint(loc, vp):
 	"""A point on the visible part of the message that no other window covers."""
 	x0, y0, x1, y1 = loc[0], loc[1], loc[0] + loc[2], loc[1] + loc[3]
@@ -790,7 +857,7 @@ def _hover(anchor, variant=0):
 		other = _coveringWindow(point)
 		if other is not None:
 			alt = _freePoint(_locationOf(anchor), _listRect(anchor))
-			if alt is None and _moveCaptionAway(point):
+			if alt is None and (_captionsAside(_locationOf(anchor)) or _moveCaptionAway(point)):
 				time.sleep(0.15)
 				alt = _freePoint(_locationOf(anchor), _listRect(anchor))
 				if alt is None and _coveringWindow(point) is None:
@@ -918,6 +985,7 @@ def _searchEmoji(query, limit=60):
 		char, name, aliases = entry[0], entry[1], entry[2]
 		best = None
 		for rank, nm in enumerate((name,) + tuple(aliases)):
+			nm = nm.lower()
 			parts = nm.split()
 			if nm == q:
 				score = 0
@@ -967,15 +1035,53 @@ class _EmojiMatch(object):
 		return True if cleaned in self._names else None
 
 
+_TYPABLE = re.compile(r"^[a-z0-9 ]+$")
+
+
+def _panelWords(char):
+	"""What to type into the panel's search box for this emoji, best first. The panel
+	finds an emoji when one of its names contains the typed text (in small letters),
+	so only its own names are used, the ones that find the fewest other emoji first."""
+	entry = PANEL.get(char.replace("\ufe0f", ""))
+	if not entry:
+		return ()
+	scored = []
+	for w in entry[1]:
+		if not _TYPABLE.match(w):
+			continue   # capitals or signs: the panel would not find it by them
+		n = sum(1 for _l, names in PANEL.values() if any(w in x for x in names))
+		scored.append((n, len(w), w))
+	scored.sort()
+	return tuple(w for _n, _l, w in scored[:3])
+
+
+def _panelLabel(char):
+	entry = PANEL.get(char.replace("\ufe0f", ""))
+	return entry[0] if entry else None
+
+
 def _specFor(char, name, aliases=()):
-	"""A reaction in the same form as QUICK_REACTIONS, for any emoji."""
-	match = _EmojiMatch(char, (name,))
-	extra = sorted({w for w in name.split() if len(w) >= 4 and w != name}, key=len, reverse=True)[:2]
-	words = []
-	for w in [name] + extra + list(aliases[:2]):
-		if w and w not in words:
-			words.append(w)
+	"""A reaction in the same form as QUICK_REACTIONS, for any emoji. Its button in the
+	panel is recognised by the label the panel gives it, which is often not the usual
+	name (ZZZ is "good night" there)."""
+	label = _panelLabel(char)
+	match = _EmojiMatch(char, (name,) + ((label,) if label else ()))
+	words = list(_panelWords(char))
+	if not words:
+		extra = sorted({w for w in name.split() if len(w) >= 4 and w != name}, key=len, reverse=True)[:2]
+		for w in [name] + extra + list(aliases[:2]):
+			if w and w not in words:
+				words.append(w)
 	return (name[:1].upper() + name[1:], match, match, tuple(words[:5]))
+
+
+def _panelSpec(spec):
+	"""The same reaction, made ready for the emoji panel (its labels and search words)."""
+	char = _charOfSpec(spec)
+	if not char or not PANEL.get(char.replace("\ufe0f", "")):
+		return spec
+	s = _specFor(char, spec[0].lower())
+	return (spec[0], s[1], s[2], s[3])
 
 
 def _chooseReaction():
@@ -1152,9 +1258,39 @@ def _rowOf(anchor):
 	return anchor
 
 
+def _sideOf(anchor):
+	"""Weaves puts your own messages on the right of the list and everyone else's on
+	the left (with their name and avatar). True: right (yours), False: left, None: unknown."""
+	try:
+		loc = _locationOf(anchor)
+		lst = _listRect(anchor)
+		if not loc or not lst or loc[2] <= 0:
+			return None
+		left_gap = loc[0] - lst[0]
+		right_gap = (lst[0] + lst[2]) - (loc[0] + loc[2])
+		if right_gap < 120 and left_gap > right_gap + 80:
+			return True
+		if left_gap < 140 and right_gap > left_gap + 80:
+			return False
+	except Exception:
+		pass
+	return None
+
+
 def _ownership(anchor):
 	"""True if the message is yours, False if it is someone else's, None if we
-	cannot tell. Uses the bubble's class; touches nothing on the page."""
+	cannot tell. Uses the bubble's place in the list, then its class; touches
+	nothing on the page."""
+	obj = anchor
+	for _ in range(4):
+		if obj is None:
+			break
+		if OWN_CLASS.search(_classOf(obj)):
+			return True
+		obj = _step(obj, "parent")
+	side = _sideOf(anchor)
+	if side is not None:
+		return side
 	obj = anchor
 	for _ in range(MAX_LEVELS_UP):
 		if obj is None:
@@ -1583,7 +1719,7 @@ def _placeOf(spec, query):
 	if e is None or not query:
 		return None
 	q = query.lower().strip()
-	expected = [x for x in CATALOG if q in x[1] or any(q in a for a in x[2])]
+	expected = [x for x in CATALOG if q in x[1].lower() or any(q in a.lower() for a in x[2])]
 	for i, x in enumerate(expected):
 		if x[0].replace("\ufe0f", "") == e[0].replace("\ufe0f", ""):
 			return i
@@ -1602,7 +1738,7 @@ def _byPlace(out, spec, query):
 			return None
 		q = query.lower().strip()
 		strip = lambda t: t.replace("\ufe0f", "")
-		expected = [e for e in CATALOG if q in e[1] or any(q in a for a in e[2])]
+		expected = [e for e in CATALOG if q in e[1].lower() or any(q in a.lower() for a in e[2])]
 		place = None
 		for i, e in enumerate(expected):
 			if strip(e[0]) == strip(char):
@@ -2462,7 +2598,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.debugWarning("weavesShortcuts: settings panel not added", exc_info=True)
 		try:
 			if _opt("autoUpdate", True):
-				wx.CallLater(60000, _checkForUpdate)
+				wx.CallLater(15000, _checkForUpdate)
 				self._updateTimer = wx.CallLater(6 * 3600 * 1000, self._updateAgain)
 		except Exception:
 			log.debugWarning("weavesShortcuts: update check not scheduled", exc_info=True)
@@ -2580,6 +2716,23 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	# "buttons": only buttons and menu items are not announced, so that when
 	# Weaves moves focus into the message box NVDA still tells you about it.
 	# The quiet period always ends by itself.
+
+	def _captionAway(self, anchor):
+		"""Moves Live Caption off the message, silently: NVDA says nothing about it."""
+		try:
+			if not _captionWindows():
+				return
+			if _captionsAside(_locationOf(anchor)):
+				self._mute("all", 0.8)
+				try:
+					import speech
+					speech.cancelSpeech()
+					for ms in (50, 200):
+						wx.CallLater(ms, speech.cancelSpeech)
+				except Exception:
+					pass
+		except Exception:
+			log.debugWarning("weavesShortcuts: caption check failed", exc_info=True)
 
 	def _mute(self, mode, seconds=MUTE_MAX_SECONDS):
 		self._muteMode = mode
@@ -2938,6 +3091,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		and reported, so that it never just stays silent."""
 		if token != self._token or self._settled == token:
 			return
+		try:
+			away = not _onWeavesPage()
+		except Exception:
+			away = False
+		if away:
+			# you are in another window: the shortcut is waiting for you, not stuck
+			wx.CallLater(10000, self._watchdog, token)
+			return
 		self._wantTail = True
 		try:
 			self._trace.append("watchdog: stopped after %d s; a search was running: %s" % (self.WATCHDOG_MS // 1000, self._search is not None))
@@ -3101,7 +3262,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				or _locationOf(anchor) is None)   # not a message: the document, a text box, a stale object
 		except Exception:
 			onDocument = True
+		if not onDocument:
+			self._captionAway(anchor)
 		if onDocument:
+			self._settled = token   # nothing more will happen: no "taking too long" later
 			ui.message(
 				"No message under the cursor. If this keeps happening, the browser's "
 				"accessibility may be off: open chrome colon slash slash accessibility "
@@ -3254,12 +3418,19 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	@scriptHandler.script(description="Edit your own message under the cursor", gesture="kb:alt+e")
 	def script_edit(self, gesture):
 		self._kind = "edit"
+		self._trace = []
 		def ready(token, anchor):
 			def got(own):
 				self._search = None
+				if self._trace is not None:
+					self._trace.append("edit: the message is %s" % {True: "yours", False: "someone else's", None: "not known to be yours or someone else's"}.get(own))
 				if own is False:
-					# someone else's message: say so, touch nothing on the page
-					ui.message(NOT_OWN)
+					# someone else's message: say so, touch nothing on the page, and end here.
+					# Said a moment later, so that nothing that happens as the keys are let go
+					# (or the caption window being moved) can cut it off.
+					self._settled = token
+					self._muteUntil = 0.0
+					wx.CallLater(350, ui.message, NOT_OWN)
 					return
 				self._hoverThen(token, anchor, lambda: self._doEdit(token, anchor, own), "buttons")
 			self._run(_ownership(anchor), got, 3.0)
@@ -3272,6 +3443,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		"""Reply and Edit move the focus into the message box. Wait for that (the page
 		can be slow), never put the focus back over it, and if the page did not do it,
 		do it ourselves. Then say the sentence."""
+		self._settled = token   # the button was pressed: the time limit no longer applies
 		self._later(RESTORE_DELAY_MS, token, self._restoreNow)
 		self._arm()
 		self._muteUntil = time.time() + 3.5
@@ -3333,6 +3505,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		def done(_result):
 			self._search = None
 			hit = _pick(out, edit, None, CLICK_ROLES)
+			try:
+				self._trace.append("edit try %d: %d buttons near the message; edit button %s; menu button %s" % (
+					self._tries, len(out), "found" if hit is not None else "not found",
+					"found" if _pick(out, more, PREFER["more"], CLICK_ROLES) is not None else "not found"))
+			except Exception:
+				pass
 			if hit is not None:
 				if _activate(hit.node):
 					self._editPressed(token)
@@ -3521,6 +3699,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		"""attempt 0: just look in the panel. attempt n: the n-th search word was
 		typed into the panel's search box; the results are looked at again and again
 		until they appear (polls)."""
+		if attempt == 0 and polls == 0:
+			spec = _panelSpec(spec)
+			if self._trace is not None:
+				self._trace.append("panel: looking for the button labelled %r; search words %r" % (
+					_panelLabel(_charOfSpec(spec) or "") , _keywordsOf(spec)))
 		label, quick, qprefer = spec[0], spec[1], spec[2]
 		keywords = _keywordsOf(spec)
 		out = []
@@ -3531,11 +3714,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					# the panel has not filtered yet: look again shortly
 					self._later(POLL_MS, token, self._pickFromPanel, token, anchor, spec, attempt, polls + 1)
 					return
-				node = _byPlace(out, spec, keywords[attempt - 1])   # the panel names it differently: find it by its place
-				if node is None:
-					node = _byWords(out, spec)
-					if node is not None:
-						self._trace.append("typed %r: the panel calls it %r; taken because its words fit" % (keywords[attempt - 1], _emojiText(node)[:40]))
 				if node is None and self._kbDone != attempt and _noMouseOrAny():
 					# last resort: the panel's own keyboard use - Down from the search box
 					# goes to the first result, Right to the next ones
@@ -3544,6 +3722,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					self._kbStep(token, anchor, spec, label, attempt, 0)
 					return
 			if node is not None:
+				self._trace.append("panel: pressing the button labelled %r" % _emojiText(node)[:40])
 				if _activate(node):
 					self._reacted(token, label)
 				else:
@@ -3618,8 +3797,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			obj, text = None, ""
 		if n < 3:
 			self._trace.append("keyboard step %d: focus is %r" % (n, text[:40]))
-		place = _placeOf(spec, _keywordsOf(spec)[attempt - 1])
-		if text and (spec[1].search(text) or (_wordsFit(spec, text) and (place is None or place == n))):
+		if text and spec[1].search(text):
+			self._trace.append("keyboard step %d: pressing %r" % (n, text[:40]))
 			if _activate(obj):
 				self._reacted(token, label)
 				return

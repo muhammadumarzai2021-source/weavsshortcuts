@@ -19,5 +19,6 @@ if "%KIND%"=="3" set BUMP=--bump major
 %PYTHON% release.py %BUMP% --publish --notes "%NOTES%"
 if errorlevel 1 (echo. & echo Publishing failed, see the message above. & pause & exit /b 1)
 echo.
-echo Published. The office computers will see it within a few hours (or at once with: NVDA settings, Weaves shortcuts, Check for updates now).
+echo Published. The links are printed above.
+echo The office computers will see it within a few hours (or at once with: NVDA settings, Weaves shortcuts, Check for updates now).
 pause
