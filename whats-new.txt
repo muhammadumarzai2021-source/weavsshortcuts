@@ -1,0 +1,5 @@
+- Added so you can send a report to the developer: NVDA settings, Weaves shortcuts, "Send a report to the developer". Write your name and what went wrong; the newest report is added for you, and one press of Send sends it.
+- Added so this window tells you what changed after each update.
+- Fixed so Alt+E no longer keeps trying on someone else's message: it says at once that the edit button works only on your own messages, and only for a few minutes after you send them.
+- Fixed so the hover buttons (reactions, Reply, More actions) no longer stay on the screen after you switch to another window and come back. This fix is still being tested: if you still see them, and reports are turned on, the add-on saves a report named "hover after switching windows" in the Weaves shortcuts logs folder on your Desktop. Please send it with "Send a report to the developer".
+- Changed so a reaction that worked no longer leaves a report in the Weaves shortcuts logs folder; reports are made only when something goes wrong.

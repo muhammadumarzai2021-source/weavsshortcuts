@@ -50,8 +50,8 @@ except Exception:   # without the list only the quick reactions are offered
 # SETTINGS - edit to match your app
 # ---------------------------------------------------------------------------
 
-VERSION = "3.2.0"
-BUILD = "build 23"   # shows in reports, so an old report can be told from a new one
+VERSION = "3.3.0"
+BUILD = "build 28"   # shows in reports, so an old report can be told from a new one
 PAGE_TITLE_MATCH = ("weaves", "compliance crm")
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore"}
 
@@ -619,6 +619,56 @@ def _penMove(point, leave=False, approach=0):
 		log.debugWarning("weavesShortcuts: pen hover not available", exc_info=True)
 
 
+def _neutralPoint(rect):
+	"""A place inside the page, near its top (the header bar), with no message under it."""
+	if not rect:
+		return None
+	return rect[0] + rect[2] // 2, rect[1] + 30
+
+
+def _penNeutral(rect):
+	"""Chrome keeps a pen's hover on the last thing it hovered, even after the pen is
+	lifted, and shows that message's buttons again when its window comes back. So the
+	pen is first hovered over the empty header of the page, then lifted there: the
+	message is then no longer the hovered thing."""
+	if _pen["failed"] or not _noMouse() or not rect:
+		return
+	x, y = _neutralPoint(rect)
+	UPDATE, INRANGE, NEW = 0x00020000, 0x00000002, 0x00000001
+	try:
+		if _pen["device"] is None:
+			_penSetup()
+		_pen["gen"] = _pen.get("gen", 0) + 1
+		gen = _pen["gen"]
+
+		def frame(px, py, flags, last=False):
+			if _pen.get("gen") != gen or _pen["failed"]:
+				return
+			try:
+				info = _pen["type"]()
+				info.type = 3
+				pi = info.u.penInfo.pointerInfo
+				pi.pointerType = 3
+				pi.pointerId = 1
+				pi.pointerFlags = flags
+				pi.ptPixelLocation.x = int(px)
+				pi.ptPixelLocation.y = int(py)
+				if not ctypes.windll.user32.InjectSyntheticPointerInput(_pen["device"], ctypes.byref(info), 1):
+					raise OSError("inject failed %s" % ctypes.GetLastError())
+				_pen["inside"] = not last
+			except Exception:
+				_pen["failed"] = True
+				log.debugWarning("weavesShortcuts: pen hover not available", exc_info=True)
+
+		frame(x, y, (0 if _pen["inside"] else NEW) | UPDATE | INRANGE)
+		wx.CallLater(60, frame, x + 1, y, UPDATE | INRANGE)
+		wx.CallLater(140, frame, x, y, UPDATE | INRANGE)
+		wx.CallLater(220, frame, x, y, UPDATE, True)   # lifted over the header
+	except Exception:
+		_pen["failed"] = True
+		log.debugWarning("weavesShortcuts: pen hover not available", exc_info=True)
+
+
 _LAST = {"covered": None, "dismiss": None}
 AUTO_DISMISS_POPUP = True   # a pop-up with a Dismiss / Later / Close button that covers the message is closed with it
 CLOSE_WORDS = re.compile(r"^(dismiss|later|close|not now|no thanks|maybe later)$", re.I)
@@ -890,7 +940,10 @@ def _restoreCursor(old, park=None, rect=None):
 			target = park
 		winUser.setCursorPos(*target)
 		_jiggle()
-		_penMove(target, leave=True)
+		if rect and _noMouse() and not _pen["failed"]:
+			_penNeutral(rect)   # the pen's hover ends on the page's header, not on a message
+		else:
+			_penMove(target, leave=True)
 		wx.CallLater(80, _jiggle)
 	except Exception:
 		log.debugWarning("weavesShortcuts: restore cursor failed", exc_info=True)
@@ -2334,6 +2387,22 @@ def _setOpt(name, value):
 		log.debugWarning("weavesShortcuts: saving a setting failed", exc_info=True)
 
 
+def _optText(name):
+	try:
+		import config
+		return str(config.conf["weavesShortcuts"][name] or "")
+	except Exception:
+		return ""
+
+
+def _setOptText(name, value):
+	try:
+		import config
+		config.conf["weavesShortcuts"][name] = str(value)
+	except Exception:
+		log.debugWarning("weavesShortcuts: saving a setting failed", exc_info=True)
+
+
 def _desktopFolders():
 	import os
 	import tempfile
@@ -2361,7 +2430,7 @@ def _reportsFolder(create=False):
 	return None
 
 
-NUMBERED_REPORTS = {"success": "successful", "panel": "reaction panel", "timelimit": "reactions time limit"}   # test aid: every one is kept
+NUMBERED_REPORTS = {"success": "successful", "panel": "reaction panel", "timelimit": "reactions time limit", "switch": "hover after switching windows"}   # test aid: every one is kept
 
 
 def _numberedPath(kind):
@@ -2490,6 +2559,155 @@ def _installUpdate(path):
 		ui.message("The update was downloaded but could not be started: %s" % path)
 
 
+# The developer's Google Form: a report sent from the add-on arrives there (and by email).
+REPORT_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdizYXJVa-KwK028Cr9HqfNk1nWoRQ2FEv3JryabZRf-9d7Mg/formResponse"
+REPORT_FIELDS = {"name": "entry.765352552", "what": "entry.1743174945", "report": "entry.629124287"}
+REPORT_MAX_CHARS = 45000
+
+
+def _reportFiles():
+	"""The reports in the logs folder, newest first: [(path, name, time)]."""
+	import os
+	folder = _reportsFolder(False)
+	if not folder:
+		return []
+	found = []
+	try:
+		for n in os.listdir(folder):
+			if n.lower().endswith(".txt"):
+				path = os.path.join(folder, n)
+				found.append((path, n, os.path.getmtime(path)))
+	except Exception:
+		log.debugWarning("weavesShortcuts: listing reports failed", exc_info=True)
+	found.sort(key=lambda x: -x[2])
+	return found
+
+
+def _sendReport(name, what, report, then):
+	"""Sends the form in the background; then(ok) is called on the main thread."""
+	import threading
+	import urllib.parse
+	import urllib.request
+
+	def work():
+		ok = False
+		try:
+			text = report or ""
+			if len(text) > REPORT_MAX_CHARS:
+				text = text[:REPORT_MAX_CHARS] + "\n(the rest was cut off)"
+			data = urllib.parse.urlencode({REPORT_FIELDS["name"]: name, REPORT_FIELDS["what"]: what,
+				REPORT_FIELDS["report"]: text}).encode("utf-8")
+			req = urllib.request.Request(REPORT_FORM, data=data, headers={"User-Agent": "weavesShortcuts"})
+			with urllib.request.urlopen(req, timeout=30) as r:
+				ok = 200 <= r.status < 400
+		except Exception:
+			log.debugWarning("weavesShortcuts: sending the report failed", exc_info=True)
+		wx.CallAfter(then, ok)
+
+	threading.Thread(target=work, name="weavesShortcutsReport", daemon=True).start()
+
+
+class ReportDialog(wx.Dialog):
+	"""Send a report to the developer: your name, what went wrong, and a report file."""
+
+	def __init__(self, parent):
+		super(ReportDialog, self).__init__(parent, title="Send a report to the developer")
+		self.files = _reportFiles()
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		helper = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
+		self.name = helper.addLabeledControl("Your &name:", wx.TextCtrl)
+		self.name.SetValue(_optText("reportName"))
+		self.what = helper.addLabeledControl("&What went wrong (what you pressed, on which message, what happened):",
+			wx.TextCtrl, style=wx.TE_MULTILINE, size=(500, 120))
+		choices = ["%s (%s)" % (n, time.strftime("%Y-%m-%d %H:%M", time.localtime(t))) for _p, n, t in self.files]
+		choices.append("Do not add a report")
+		self.which = helper.addLabeledControl("&Report to add (newest first):", wx.Choice, choices=choices)
+		self.which.SetSelection(0)
+		buttons = helper.addDialogDismissButtons(wx.OK | wx.CANCEL)
+		self.FindWindowById(wx.ID_OK).SetLabel("&Send")
+		self.Bind(wx.EVT_BUTTON, self.onSend, id=wx.ID_OK)
+		sizer.Add(helper.sizer, border=10, flag=wx.ALL)
+		self.SetSizer(sizer)
+		sizer.Fit(self)
+		self.CentreOnScreen()
+		(self.what if self.name.GetValue() else self.name).SetFocus()
+		del buttons
+
+	def onSend(self, evt):
+		name, what = self.name.GetValue().strip(), self.what.GetValue().strip()
+		if not name or not what:
+			gui.messageBox("Please write your name and what went wrong.", "Send a report", wx.OK | wx.ICON_INFORMATION, self)
+			(self.what if name else self.name).SetFocus()
+			return
+		report = ""
+		i = self.which.GetSelection()
+		if 0 <= i < len(self.files):
+			try:
+				with open(self.files[i][0], encoding="utf-8", errors="replace") as f:
+					report = f.read()
+			except Exception:
+				report = "(the report file could not be read)"
+		_setOptText("reportName", name)
+		self.EndModal(wx.ID_OK)
+		ui.message("Sending the report.")
+
+		def then(ok):
+			ui.message("The report was sent to the developer. Thank you." if ok else
+				"The report could not be sent. Is the computer online? Please try again later.")
+
+		_sendReport(name, what, report, then)
+
+
+def _openReportDialog(parent=None):
+	try:
+		dlg = ReportDialog(parent or gui.mainFrame)
+		dlg.ShowModal()
+		dlg.Destroy()
+	except Exception:
+		log.debugWarning("weavesShortcuts: report dialog failed", exc_info=True)
+
+
+def _whatsNew():
+	"""The 'What's new' text packed in by the publish script (whatsnew.txt)."""
+	import os
+	try:
+		with open(os.path.join(os.path.dirname(__file__), "whatsnew.txt"), encoding="utf-8-sig") as f:
+			return f.read().strip()
+	except Exception:
+		return ""
+
+
+class WelcomeDialog(wx.Dialog):
+	"""Shown once after the add-on was updated: what is new in this version."""
+
+	def __init__(self, parent, text):
+		super(WelcomeDialog, self).__init__(parent, title="Weaves Shortcuts %s: what's new" % VERSION)
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		helper = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
+		self.text = helper.addLabeledControl("Weaves Shortcuts was updated to version %s. What's new:" % VERSION,
+			wx.TextCtrl, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(520, 200))
+		self.text.SetValue(text)
+		row = guiHelper.ButtonHelper(wx.HORIZONTAL)
+		helpBtn = row.addButton(self, label="Open the &help")
+		helpBtn.Bind(wx.EVT_BUTTON, self.onHelp)
+		ok = row.addButton(self, id=wx.ID_OK, label="&OK")
+		helper.addItem(row)
+		self.SetEscapeId(wx.ID_OK)
+		ok.SetDefault()
+		sizer.Add(helper.sizer, border=10, flag=wx.ALL)
+		self.SetSizer(sizer)
+		sizer.Fit(self)
+		self.CentreOnScreen()
+		self.text.SetFocus()
+
+	def onHelp(self, evt):
+		try:
+			import os
+			os.startfile(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "doc", "en", "readme.html"))
+		except Exception:
+			log.debugWarning("weavesShortcuts: opening the help failed", exc_info=True)
+
+
 try:
 	from gui import settingsDialogs as _sd
 	_SettingsPanel = _sd.SettingsPanel
@@ -2516,6 +2734,8 @@ if _SettingsPanel is not None:
 			self.autoUpdate.SetValue(_opt("autoUpdate", True))
 			check = helper.addItem(wx.Button(self, label="Check for updates &now"))
 			check.Bind(wx.EVT_BUTTON, lambda evt: _checkForUpdate(True))
+			send = helper.addItem(wx.Button(self, label="&Send a report to the developer..."))
+			send.Bind(wx.EVT_BUTTON, lambda evt: _openReportDialog(self))
 
 		def onOpen(self, evt):
 			import os
@@ -2588,6 +2808,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				"makeReports": "boolean(default=False)",
 				"setupAsked": "boolean(default=False)",
 				"autoUpdate": "boolean(default=True)",
+				"seenVersion": "string(default='')",
+				"reportName": "string(default='')",
 			}
 		except Exception:
 			log.debugWarning("weavesShortcuts: settings not available", exc_info=True)
@@ -2603,6 +2825,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		except Exception:
 			log.debugWarning("weavesShortcuts: update check not scheduled", exc_info=True)
 		try:
+			wx.CallLater(8000, self._offerWelcome)
 			wx.CallLater(6000, self._offerSetup)   # once after installing: recommend the two settings
 		except Exception:
 			log.debugWarning("weavesShortcuts: setup offer not scheduled", exc_info=True)
@@ -2644,6 +2867,43 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if _opt("autoUpdate", True):
 			_checkForUpdate()
 		self._updateTimer = wx.CallLater(6 * 3600 * 1000, self._updateAgain)
+
+	def _offerWelcome(self, waited=0):
+		"""Once per version, after an update: say what is new. Never on the Weaves page
+		(it would take the focus away from the chat); never on a first install (the
+		setup window comes then)."""
+		seen = _optText("seenVersion")
+		if seen == VERSION:
+			return
+		if not seen and not _opt("setupAsked"):
+			_setOptText("seenVersion", VERSION)   # a first install: nothing to compare with
+			return
+		try:
+			onPage = _onWeavesPage()
+		except Exception:
+			onPage = False
+		if onPage:
+			if waited < 120:
+				wx.CallLater(15000, self._offerWelcome, waited + 1)
+			return
+		text = _whatsNew()
+		_setOptText("seenVersion", VERSION)
+		if not text:
+			return
+		dlg = None
+		try:
+			gui.mainFrame.prePopup()
+			dlg = WelcomeDialog(gui.mainFrame, text)
+			dlg.ShowModal()
+		except Exception:
+			log.debugWarning("weavesShortcuts: welcome window failed", exc_info=True)
+		finally:
+			try:
+				if dlg is not None:
+					dlg.Destroy()
+				gui.mainFrame.postPopup()
+			except Exception:
+				pass
 
 	def _offerSetup(self, waited=0):
 		if _opt("setupAsked"):
@@ -2800,6 +3060,107 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return re.search(r"cancel|\u2715|\u00d7", "%s %s" % (obj.name or "", obj.description or ""), re.I) is not None
 		except Exception:
 			return False
+
+	def event_foreground(self, obj, nextHandler):
+		nextHandler()
+		# Coming back to Weaves from another window: if the mouse (or the add-on's
+		# virtual pen) rests over the messages, Chrome shows their hover buttons again.
+		# Move it just above the page, quietly, unless a shortcut is working right now.
+		wx.CallLater(400, self._parkOnReturn)
+
+	def _parkOnReturn(self):
+		try:
+			busy = self._token != 0 and self._settled != self._token
+			if self._search is not None or busy or not _onWeavesPage():
+				return
+			doc = _documentOf(api.getFocusObject())
+			rect = _locationOf(doc) if doc is not None else None
+			if not rect:
+				return
+			cur = winUser.getCursorPos()
+			self._muteUntil = max(self._muteUntil, time.time() + 0.8)
+			if rect[0] <= cur[0] < rect[0] + rect[2] and rect[1] <= cur[1] < rect[1] + rect[3]:
+				_restoreCursor(cur, _parkPoint(rect), rect)
+			else:
+				_penNeutral(rect)   # the pointer is already off the page; end the pen's hover too
+			# and if Weaves still shows a message's buttons, the background clean-up closes them
+			if self._anchor is not None:
+				self._startIdleSweep()
+			if _opt("makeReports"):
+				wx.CallLater(1200, self._checkAfterSwitch)
+		except Exception:
+			log.debugWarning("weavesShortcuts: parking the mouse failed", exc_info=True)
+
+	def _checkAfterSwitch(self):
+		"""Test aid (only with reports on): after coming back to the Weaves window, if
+		some message's hover buttons are showing, save a report that says which message,
+		where the mouse and the pen are, and where the focus and the browse cursor are.
+		That tells whether the page shows them because of the pointer or of the focus."""
+		if self._search is not None or not _onWeavesPage():
+			return
+		try:
+			doc = _documentOf(api.getFocusObject())
+		except Exception:
+			doc = None
+		if doc is None:
+			return
+		hits = []
+
+		def look():
+			n = 0
+			for node, role in _dfs(doc):
+				yield
+				n += 1
+				if n > 6000:
+					break
+				if role in CLICK_ROLES:
+					text = _lightName(node)
+					if text and re.search(r"more.?react", text, re.I):
+						loc = _locationOf(node)
+						if loc:
+							hits.append((node, loc))
+
+		def done(_r):
+			self._search = None
+			if not hits:
+				return
+			lines = ["Reason: after coming back to the Weaves window, hover buttons were showing on %d message(s)" % len(hits),
+				"add-on version: %s (%s)" % (VERSION, BUILD), "report made at: %s" % time.strftime("%Y-%m-%d %H:%M:%S")]
+			try:
+				lines.append("mouse: %s; virtual pen: %s (inside the page: %s)" % (winUser.getCursorPos(),
+					"used" if _noMouse() and not _pen["failed"] else "not used", _pen.get("inside")))
+			except Exception:
+				pass
+			try:
+				f = api.getFocusObject()
+				lines.append("focus: %s %r loc=%s" % (f.role, (f.name or "")[:60], _locationOf(f)))
+			except Exception:
+				pass
+			try:
+				import textInfos
+				ti = api.getFocusObject().treeInterceptor
+				obj = ti.makeTextInfo(textInfos.POSITION_CARET).NVDAObjectAtStart if ti else None
+				lines.append("browse cursor on: %s %r loc=%s" % (obj.role, (obj.name or "")[:60], _locationOf(obj)) if obj else "browse cursor: none")
+			except Exception:
+				lines.append("browse cursor: unknown")
+			for node, loc in hits[:6]:
+				row = node
+				for _ in range(6):
+					row = _step(row, "parent")
+					if row is None:
+						break
+				words = ""
+				try:
+					words = " | ".join((_lightName(k) or "")[:40] for k in _kids(row, False))[:300] if row is not None else ""
+				except Exception:
+					pass
+				lines.append("buttons at %s; message: %s" % (loc, words))
+			try:
+				_saveReport(lines, "switch", _numberedPath("switch"))
+			except Exception:
+				log.debugWarning("weavesShortcuts: switch report failed", exc_info=True)
+
+		self._run(look(), done, 6.0)
 
 	def event_gainFocus(self, obj, nextHandler):
 		if self._isCancel(obj):
@@ -3615,7 +3976,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			then()
 		else:
 			ui.message("You reacted with %s." % label)
-			self._saveSuccess(label)
 			self._finish(token, True)
 
 	def _saveSuccess(self, label):

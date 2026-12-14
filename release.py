@@ -38,6 +38,29 @@ def version():
     return re.search(r"^version\s*=\s*(\S+)", read(MANIFEST), re.M).group(1).strip('"')
 
 
+WHATSNEW = os.path.join(ROOT, "whats-new.txt")
+
+
+def whats_new():
+    """What changed in this version: the lines of whats-new.txt (told to the users after updating)."""
+    try:
+        return open(WHATSNEW, encoding="utf-8-sig").read().strip()
+    except Exception:
+        return ""
+
+
+def published(ver):
+    """True if this version was already published (its tag exists here or on GitHub)."""
+    tag = "v" + ver
+    try:
+        if subprocess.run(["git", "tag", "-l", tag], cwd=ROOT, capture_output=True, text=True).stdout.strip():
+            return True
+        out = subprocess.run(["git", "ls-remote", "--tags", "origin", tag], cwd=ROOT, capture_output=True, text=True)
+        return bool(out.stdout.strip())
+    except Exception:
+        return False
+
+
 def bump(kind):
     major, minor, patch = (int(x) for x in version().split("."))
     if kind == "major":
@@ -107,6 +130,9 @@ def build():
                         continue
                     full = os.path.join(folder, name)
                     z.write(full, os.path.relpath(full, ROOT).replace(os.sep, "/"))
+        text = whats_new()
+        if text:
+            z.writestr("globalPlugins/weavesShortcuts/whatsnew.txt", text + "\n")
         conf = update_ini()
         if conf:
             z.writestr("globalPlugins/weavesShortcuts/update.ini", conf)
@@ -166,15 +192,24 @@ def show_link(link):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--bump", choices=("patch", "minor", "major"))
+    p.add_argument("--bump", choices=("patch", "minor", "major", "auto"),
+                   help="auto: keep the version if it was never published, else raise the last number")
     p.add_argument("--publish", action="store_true")
     p.add_argument("--notes", default="")
     a = p.parse_args()
-    if a.bump:
+    if a.bump == "auto":
+        if published(version()):
+            bump("patch")
+        else:
+            print("Version", version(), "was not published yet: it is kept.")
+    elif a.bump:
         bump(a.bump)
+    notes = a.notes.strip()
+    if notes:
+        write(WHATSNEW, notes + "\n")   # what you typed is also what the users are told
     package = build()
     if a.publish:
-        publish(package, a.notes)
+        publish(package, notes or whats_new())
 
 
 if __name__ == "__main__":

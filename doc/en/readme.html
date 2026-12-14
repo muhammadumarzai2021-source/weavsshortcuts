@@ -133,6 +133,7 @@
 <li><b>Start Chrome with the Weaves hover setting.</b> The same as NVDA+Ctrl+Shift+C. Needed on computers without a mouse (section 9).</li>
 <li><b>Check for updates automatically.</b> On by default. About 15 seconds after NVDA starts or restarts, and then every six hours, the add-on looks at the newest release on the office GitHub page. Nothing is said if you have the newest version. If there is a newer one, a question appears (only when you are not on the Weaves page): "Install it now?" Yes downloads it and NVDA opens its own installer, then asks to restart. No leaves everything as it is.</li>
 <li><b>Check for updates now.</b> A button that asks straight away and tells you the result.</li>
+<li><b>Send a report to the developer.</b> Opens a small form: write your name and what went wrong (what you pressed, on which message, and what happened instead). The newest report from the Weaves shortcuts logs folder is added for you; you can pick another one, or none. Press Send: it goes to the developer over the internet. You need no email or account. NVDA says when it was sent, or that it could not be sent (for example when the computer is offline).</li>
 <li><b>Open the reports folder now.</b> A button that opens the folder by hand. If there is no folder yet it says so.</li>
 </ul>
 <p><b>First start after installing.</b> A window "Weaves shortcuts - recommended settings" appears once, a few seconds after NVDA starts. It has a check box for each of the two settings (the Chrome setting and making reports), and two buttons, "Turn on now" and "Not now". "Turn on now" applies the checked settings. If no box is checked, "Turn on now" is shown but unavailable. "Not now" (or Escape) changes nothing, even if a box was checked, and the window comes again the next time NVDA starts. Check "Do not show this window again" to stop it coming back. If both settings are already on, the window is never shown. You can always change both settings in NVDA settings.</p>
@@ -150,7 +151,6 @@
 <tr><td>weaves-reply-report.txt</td><td>Alt+R (Reply) failed.</td></tr>
 <tr><td>weaves-reaction-report.txt</td><td>Alt+D (Reactions) failed.</td></tr>
 <tr><td>weaves-edit-report.txt</td><td>Alt+E (Edit) failed.</td></tr>
-<tr><td>successful 1.txt, successful 2.txt, ...</td><td>Test aid: a reaction that worked (kept, never replaced).</td></tr>
 <tr><td>reaction panel 1.txt, ...</td><td>Test aid: a reaction failed in the emoji panel (kept, never replaced).</td></tr>
 <tr><td>reactions time limit 1.txt, ...</td><td>Test aid: a reaction was stopped by the time limit (kept, never replaced).</td></tr>
 </table></li>
@@ -168,6 +168,14 @@
 </ul>
 
 <h2 id="changes">13. What changed</h2>
+<h3>Version 3.3.0</h3>
+<ul>
+<li>Added so you can send a report to the developer: NVDA settings, Weaves shortcuts, "Send a report to the developer". Write your name and what went wrong; the newest report is added for you, and one press of Send sends it.</li>
+<li>Added so this window tells you what changed after each update.</li>
+<li>Fixed so Alt+E no longer keeps trying on someone else's message: it says at once that the edit button works only on your own messages, and only for a few minutes after you send them.</li>
+<li>Fixed so the hover buttons (reactions, Reply, More actions) no longer stay on the screen after you switch to another window and come back. This fix is still being tested: if you still see them, and reports are turned on, the add-on saves a report named "hover after switching windows" in the Weaves shortcuts logs folder on your Desktop. Please send it with "Send a report to the developer".</li>
+<li>Changed so a reaction that worked no longer leaves a report in the Weaves shortcuts logs folder; reports are made only when something goes wrong.</li>
+</ul>
 <h3>Version 3.2.0</h3>
 <ul>
 <li>A shortcut that has finished (or found it cannot work, such as Alt+E on someone else's message) is never stopped later as "taking too long".</li>
