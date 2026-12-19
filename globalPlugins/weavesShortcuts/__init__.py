@@ -50,8 +50,8 @@ except Exception:   # without the list only the quick reactions are offered
 # SETTINGS - edit to match your app
 # ---------------------------------------------------------------------------
 
-VERSION = "3.3.0"
-BUILD = "build 28"   # shows in reports, so an old report can be told from a new one
+VERSION = "3.4.0"
+BUILD = "build 29"   # shows in reports, so an old report can be told from a new one
 PAGE_TITLE_MATCH = ("weaves", "compliance crm")
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore"}
 
@@ -2430,7 +2430,7 @@ def _reportsFolder(create=False):
 	return None
 
 
-NUMBERED_REPORTS = {"success": "successful", "panel": "reaction panel", "timelimit": "reactions time limit", "switch": "hover after switching windows"}   # test aid: every one is kept
+NUMBERED_REPORTS = {"success": "successful", "panel": "reaction panel", "timelimit": "reactions time limit", "switch": "hover after switching windows", "manual": "hover report"}   # test aid: every one is kept
 
 
 def _numberedPath(kind):
@@ -3091,12 +3091,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		except Exception:
 			log.debugWarning("weavesShortcuts: parking the mouse failed", exc_info=True)
 
-	def _checkAfterSwitch(self):
+	def _checkAfterSwitch(self, manual=False):
 		"""Test aid (only with reports on): after coming back to the Weaves window, if
 		some message's hover buttons are showing, save a report that says which message,
 		where the mouse and the pen are, and where the focus and the browse cursor are.
 		That tells whether the page shows them because of the pointer or of the focus."""
 		if self._search is not None or not _onWeavesPage():
+			if manual:
+				ui.message("Go to the Weaves page first, then press it again." if self._search is None else
+					"A shortcut is still working. Try again in a moment.")
 			return
 		try:
 			doc = _documentOf(api.getFocusObject())
@@ -3122,9 +3125,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 		def done(_r):
 			self._search = None
-			if not hits:
+			if not hits and not manual:
 				return
-			lines = ["Reason: after coming back to the Weaves window, hover buttons were showing on %d message(s)" % len(hits),
+			lines = [("Reason: you asked for this report; hover buttons were showing on %d message(s)" if manual else
+				"Reason: after coming back to the Weaves window, hover buttons were showing on %d message(s)") % len(hits),
 				"add-on version: %s (%s)" % (VERSION, BUILD), "report made at: %s" % time.strftime("%Y-%m-%d %H:%M:%S")]
 			try:
 				lines.append("mouse: %s; virtual pen: %s (inside the page: %s)" % (winUser.getCursorPos(),
@@ -3155,10 +3159,38 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				except Exception:
 					pass
 				lines.append("buttons at %s; message: %s" % (loc, words))
+				if manual:
+					# the classes on the way up: they tell why the page shows the buttons
+					up, chain = node, []
+					for _ in range(6):
+						up = _step(up, "parent")
+						if up is None:
+							break
+						chain.append(_classOf(up)[:120])
+					lines.append("  classes above the buttons: " + " / ".join(chain))
 			try:
-				_saveReport(lines, "switch", _numberedPath("switch"))
+				fg = api.getForegroundObject()
+				lines.append("window in front: %r" % (fg.name if fg is not None else None))
 			except Exception:
-				log.debugWarning("weavesShortcuts: switch report failed", exc_info=True)
+				pass
+			if manual and hits:
+				try:
+					lines += _facts(_step(hits[0][0], "parent") or hits[0][0])
+				except Exception:
+					lines.append("(the page facts could not be collected)")
+			kind = "manual" if manual else "switch"
+			path = None
+			try:
+				path = _saveReport(lines, kind, _numberedPath(kind))
+			except Exception:
+				log.debugWarning("weavesShortcuts: hover report failed", exc_info=True)
+			if manual:
+				if path:
+					import os
+					ui.message("Report saved as %s, in the folder Weaves shortcuts logs on your Desktop. Hover buttons were showing on %d message%s." % (
+						os.path.splitext(os.path.basename(path))[0], len(hits), "" if len(hits) == 1 else "s"))
+				else:
+					ui.message("The report could not be saved.")
 
 		self._run(look(), done, 6.0)
 
@@ -4231,6 +4263,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._typedAt = time.time()
 		_typeText(_keywordsOf(spec)[attempt - 1])
 		self._later(SEARCH_RESULT_DELAY_MS, token, self._pickFromPanel, token, anchor, spec, attempt)
+
+	@scriptHandler.script(
+		description="Test: save a report of the hover buttons showing on the Weaves page right now",
+		gesture="kb:NVDA+control+shift+h",
+	)
+	def script_hoverReport(self, gesture):
+		ui.message("Making a hover report.")
+		self._checkAfterSwitch(manual=True)
 
 	@scriptHandler.script(
 		description="Turn on or off: Chrome starts with the Weaves hover setting, also when another add-on opens it (works without a mouse)",

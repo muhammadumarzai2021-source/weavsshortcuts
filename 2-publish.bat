@@ -15,8 +15,10 @@ echo Press Enter to use it, or type one new line instead.
 set NOTES=
 set /p NOTES=What changed: 
 echo.
-echo Version: press Enter to let the script decide (it keeps the version if it was never
-echo published, otherwise it raises the last number, for example 3.3.0 to 3.3.1).
+for /f "tokens=2 delims== " %%v in ('findstr /b /c:"version" manifest.ini') do set CURVER=%%v
+echo Version in the files: %CURVER%
+echo Press Enter to let the script decide: it publishes %CURVER% if that was never published,
+echo otherwise it raises the last number (for example 3.4.0 to 3.4.1).
 echo   1 = raise the last number   2 = raise the middle number   3 = raise the first number
 set KIND=
 set /p KIND=Choose [Enter]: 

@@ -104,15 +104,36 @@ def update_ini():
             repo = ""
     if not repo:
         return ""
+    if is_public(repo):
+        return "repo=%s\ntoken=\n" % repo   # anyone may read a public repository: no token is needed
     token = ""
     tpath = os.path.join(ROOT, "update-token.txt")
     if os.path.exists(tpath):
         token = open(tpath, encoding="utf-8-sig").read().strip()
-        if not token.startswith(("github_pat_", "ghp_")):
-            print("NOTE: update-token.txt does not hold a GitHub token (it should start with github_pat_).")
-            print("      Run 4-set-token.bat to put the right one in. Building without a token for now.")
-            token = ""
+    if not token.startswith(("github_pat_", "ghp_")):
+        token = ""
+        if not _WARNED:
+            _WARNED.append(1)
+            print("NOTE: the repository is private, and update-token.txt holds no GitHub token.")
+            print("      The office computers will not be able to update. Run 4-set-token.bat,")
+            print("      or make the repository public on GitHub.")
     return "repo=%s\ntoken=%s\n" % (repo, token)
+
+
+_WARNED = []
+_PUBLIC = {}
+
+
+def is_public(repo):
+    """Asks GitHub once whether the repository is public."""
+    if repo not in _PUBLIC:
+        try:
+            out = subprocess.run(["gh", "repo", "view", repo, "--json", "visibility", "-q", ".visibility"],
+                                 cwd=ROOT, capture_output=True, text=True, timeout=30)
+            _PUBLIC[repo] = out.stdout.strip().upper() == "PUBLIC"
+        except Exception:
+            _PUBLIC[repo] = False
+    return _PUBLIC[repo]
 
 
 def build():
